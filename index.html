@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>EliteLife · Poll Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:       #020617;
+    --surface:  rgba(15, 23, 42, 0.75);
+    --glass:    rgba(30, 41, 59, 0.55);
+    --border:   rgba(255,255,255,0.07);
+    --blue:     #3b82f6;
+    --indigo:   #6366f1;
+    --text:     #f1f5f9;
+    --muted:    #94a3b8;
+    --dim:      #475569;
+  }
+
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-serif; -webkit-font-smoothing: antialiased; }
+
+  /* Background blobs */
+  .bg-blobs { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+  .blob { position: absolute; border-radius: 50%; filter: blur(80px); }
+  .blob-1 { top:-10%; right:-5%; width:600px; height:600px; background: radial-gradient(circle, rgba(59,130,246,0.12) 0%, transparent 70%); }
+  .blob-2 { bottom:-8%; left:-6%; width:500px; height:500px; background: radial-gradient(circle, rgba(99,102,241,0.1) 0%, transparent 70%); }
+  .blob-3 { top:40%; left:30%; width:400px; height:400px; background: radial-gradient(circle, rgba(59,130,246,0.05) 0%, transparent 70%); }
+
+  /* Noise overlay */
+  body::before { content:''; position:fixed; inset:0; background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.025'/%3E%3C/svg%3E"); opacity:.4; pointer-events:none; z-index:0; }
+
+  .app { position: relative; z-index: 1; min-height: 100vh; }
+
+  /* Header */
+  header {
+    position: sticky; top: 0; z-index: 50;
+    background: rgba(2,6,23,0.85); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+    border-bottom: 1px solid var(--border);
+    padding: 0 2rem;
+    height: 64px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .logo { font-family: 'Syne', sans-serif; font-weight: 800; font-size: 1.25rem; letter-spacing: -0.02em; }
+  .logo span { color: var(--blue); }
+  .header-right { display: flex; align-items: center; gap: 1rem; }
+  .badge { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; padding: 0.25rem 0.7rem; border-radius: 999px; background: rgba(59,130,246,0.12); border: 1px solid rgba(59,130,246,0.25); color: #93c5fd; }
+
+  /* Config bar */
+  .config-bar {
+    margin: 2rem 2rem 0;
+    padding: 1.25rem 1.5rem;
+    background: var(--surface);
+    backdrop-filter: blur(16px);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    display: flex; gap: 1rem; align-items: flex-end; flex-wrap: wrap;
+  }
+  .config-field { display: flex; flex-direction: column; gap: 0.4rem; flex: 1; min-width: 200px; }
+  .config-field label { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+  .config-field input {
+    background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+    border-radius: 8px; padding: 0.55rem 0.85rem;
+    color: var(--text); font-family: 'DM Mono', monospace; font-size: 0.78rem;
+    outline: none; transition: border-color .2s;
+  }
+  .config-field input:focus { border-color: rgba(59,130,246,0.5); }
+  .config-field input::placeholder { color: var(--dim); }
+  .btn-load {
+    padding: 0.6rem 1.5rem; border-radius: 8px; border: none; cursor: pointer;
+    font-family: 'DM Sans', sans-serif; font-weight: 600; font-size: 0.875rem;
+    background: linear-gradient(135deg, var(--blue), var(--indigo));
+    color: #fff; transition: opacity .2s, transform .1s;
+    white-space: nowrap;
+  }
+  .btn-load:hover { opacity: .9; transform: translateY(-1px); }
+  .btn-load:active { transform: translateY(0); }
+  .btn-load:disabled { opacity:.5; cursor:not-allowed; transform:none; }
+
+  /* Main */
+  main { padding: 2rem; display: flex; flex-direction: column; gap: 2rem; }
+
+  /* Stats grid */
+  .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; }
+  .stat-card {
+    background: var(--surface); backdrop-filter: blur(16px);
+    border: 1px solid var(--border); border-radius: 16px;
+    padding: 1.25rem 1.5rem; position: relative; overflow: hidden;
+  }
+  .stat-card::before { content:''; position:absolute; top:0; left:0; right:0; height:2px; background: linear-gradient(90deg, var(--blue), var(--indigo)); border-radius:16px 16px 0 0; }
+  .stat-label { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.5rem; }
+  .stat-value { font-family: 'Syne', sans-serif; font-size: 2rem; font-weight: 800; letter-spacing: -0.03em; }
+  .stat-sub { font-size: 0.75rem; color: var(--muted); margin-top: 0.25rem; }
+
+  /* Charts row */
+  .charts-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; }
+  .chart-card {
+    background: var(--surface); backdrop-filter: blur(16px);
+    border: 1px solid var(--border); border-radius: 16px; padding: 1.5rem;
+  }
+  .chart-title { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 0.95rem; margin-bottom: 1.25rem; display: flex; align-items: center; gap: 0.5rem; }
+  .chart-title .icon { font-size: 1rem; }
+
+  /* Bar chart */
+  .bar-list { display: flex; flex-direction: column; gap: 0.6rem; }
+  .bar-item { display: flex; flex-direction: column; gap: 0.3rem; }
+  .bar-meta { display: flex; justify-content: space-between; align-items: center; }
+  .bar-name { font-size: 0.78rem; color: var(--muted); max-width: 75%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar-count { font-family: 'DM Mono', monospace; font-size: 0.75rem; color: #93c5fd; font-weight: 500; }
+  .bar-track { height: 6px; background: rgba(255,255,255,0.05); border-radius: 999px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--blue), var(--indigo)); transition: width 0.6s cubic-bezier(.34,1.56,.64,1); }
+  .bar-fill.orange { background: linear-gradient(90deg, #f97316, #fb923c); }
+  .bar-fill.green  { background: linear-gradient(90deg, #10b981, #34d399); }
+  .bar-fill.purple { background: linear-gradient(90deg, #a855f7, #c084fc); }
+
+  /* Top winner badge */
+  .winner-tag { font-size: 0.65rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 0.15rem 0.5rem; border-radius: 999px; background: rgba(59,130,246,0.15); border: 1px solid rgba(59,130,246,0.3); color: #93c5fd; margin-left: 0.4rem; }
+
+  /* Table card */
+  .table-card {
+    background: var(--surface); backdrop-filter: blur(16px);
+    border: 1px solid var(--border); border-radius: 16px; overflow: hidden;
+  }
+  .table-header { padding: 1.25rem 1.5rem; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  .table-title { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 1rem; }
+  .search-input {
+    background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+    border-radius: 8px; padding: 0.45rem 0.85rem;
+    color: var(--text); font-family: 'DM Sans', sans-serif; font-size: 0.82rem;
+    outline: none; transition: border-color .2s; width: 220px;
+  }
+  .search-input:focus { border-color: rgba(59,130,246,0.5); }
+  .search-input::placeholder { color: var(--dim); }
+
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+  thead tr { background: rgba(255,255,255,0.02); }
+  th { padding: 0.75rem 1rem; text-align: left; font-size: 0.68rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); white-space: nowrap; }
+  td { padding: 0.85rem 1rem; border-bottom: 1px solid rgba(255,255,255,0.04); vertical-align: middle; }
+  tr:last-child td { border-bottom: none; }
+  tbody tr { transition: background .15s; }
+  tbody tr:hover { background: rgba(59,130,246,0.04); }
+
+  .uid-cell { font-family: 'DM Mono', monospace; font-size: 0.75rem; color: #93c5fd; }
+  .pill { display: inline-block; padding: 0.2rem 0.6rem; border-radius: 999px; font-size: 0.7rem; font-weight: 500; }
+  .pill-blue   { background: rgba(59,130,246,0.12); color: #93c5fd; border: 1px solid rgba(59,130,246,0.2); }
+  .pill-green  { background: rgba(16,185,129,0.12); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.2); }
+  .pill-orange { background: rgba(249,115,22,0.12); color: #fdba74; border: 1px solid rgba(249,115,22,0.2); }
+  .pill-purple { background: rgba(168,85,247,0.12); color: #d8b4fe; border: 1px solid rgba(168,85,247,0.2); }
+  .pill-red    { background: rgba(239,68,68,0.12);  color: #fca5a5; border: 1px solid rgba(239,68,68,0.2); }
+
+  .time-cell { color: var(--muted); font-size: 0.75rem; font-family: 'DM Mono', monospace; }
+
+  .table-footer { padding: 0.85rem 1.5rem; border-top: 1px solid var(--border); color: var(--dim); font-size: 0.75rem; display: flex; justify-content: space-between; align-items: center; }
+
+  /* Empty / loading states */
+  .state-box { padding: 4rem 2rem; text-align: center; color: var(--muted); }
+  .state-box .icon { font-size: 2.5rem; margin-bottom: 1rem; display: block; opacity: .4; }
+  .state-box p { font-size: 0.9rem; }
+
+  /* Spinner */
+  .spinner { display: inline-block; width: 20px; height: 20px; border: 2px solid rgba(59,130,246,0.3); border-top-color: var(--blue); border-radius: 50%; animation: spin .7s linear infinite; vertical-align: middle; margin-right: 0.5rem; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Error banner */
+  .error-banner { margin: 0 2rem; padding: 1rem 1.5rem; background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.25); border-radius: 12px; color: #fca5a5; font-size: 0.85rem; display: none; }
+  .error-banner.show { display: block; }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 4px; height: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(59,130,246,0.35); border-radius: 4px; }
+
+  @media (max-width: 640px) {
+    header, main, .config-bar { padding-left: 1rem; padding-right: 1rem; }
+    .config-bar { margin: 1rem 1rem 0; }
+    .search-input { width: 100%; }
+  }
+</style>
+</head>
+<body>
+<div class="bg-blobs">
+  <div class="blob blob-1"></div>
+  <div class="blob blob-2"></div>
+  <div class="blob blob-3"></div>
+</div>
+
+<div class="app">
+  <header>
+    <div class="logo">Elite<span>Life</span> · Poll</div>
+    <div class="header-right">
+      <span class="badge" id="live-badge">⬤ Live</span>
+      <span class="badge" id="row-count" style="display:none"></span>
+    </div>
+  </header>
+
+  <!-- Config -->
+  <div class="config-bar">
+    <div class="config-field" style="flex:2">
+      <label>Supabase URL</label>
+      <input id="sb-url" type="text" placeholder="https://xxxx.supabase.co" />
+    </div>
+    <div class="config-field" style="flex:3">
+      <label>Anon Key</label>
+      <input id="sb-key" type="text" placeholder="eyJhbGci..." />
+    </div>
+    <button class="btn-load" id="load-btn" onclick="loadData()">Load Data</button>
+  </div>
+
+  <div class="error-banner" id="error-banner"></div>
+
+  <main id="main-content">
+    <!-- Stats -->
+    <div class="stats-grid" id="stats-grid" style="display:none">
+      <div class="stat-card">
+        <div class="stat-label">Total Responses</div>
+        <div class="stat-value" id="s-total">—</div>
+        <div class="stat-sub">Poll submissions</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Top Content Need</div>
+        <div class="stat-value" style="font-size:1.1rem;line-height:1.3" id="s-need">—</div>
+        <div class="stat-sub" id="s-need-pct"></div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Hardest Module</div>
+        <div class="stat-value" style="font-size:1rem;line-height:1.3" id="s-hard">—</div>
+        <div class="stat-sub" id="s-hard-pct"></div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Prep Level (majority)</div>
+        <div class="stat-value" style="font-size:1.1rem" id="s-level">—</div>
+        <div class="stat-sub" id="s-level-pct"></div>
+      </div>
+    </div>
+
+    <!-- Charts -->
+    <div class="charts-row" id="charts-row" style="display:none">
+      <div class="chart-card">
+        <div class="chart-title"><span class="icon">📚</span> Content Need</div>
+        <div class="bar-list" id="chart-need"></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title"><span class="icon">⚡</span> Most Difficult Module</div>
+        <div class="bar-list" id="chart-diff"></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title"><span class="icon">🧠</span> Weakest Module</div>
+        <div class="bar-list" id="chart-weak"></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title"><span class="icon">🎯</span> Prep Level</div>
+        <div class="bar-list" id="chart-level"></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title"><span class="icon">📖</span> Study Method</div>
+        <div class="bar-list" id="chart-method"></div>
+      </div>
+    </div>
+
+    <!-- Table -->
+    <div class="table-card" id="table-card" style="display:none">
+      <div class="table-header">
+        <div class="table-title">All Responses</div>
+        <input class="search-input" id="search" type="text" placeholder="Search user ID or answer…" oninput="filterTable()" />
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>User ID</th>
+              <th>Content Need</th>
+              <th>Hardest Module</th>
+              <th>Weakest Module</th>
+              <th>Prep Level</th>
+              <th>Study Method</th>
+              <th>Submitted</th>
+            </tr>
+          </thead>
+          <tbody id="table-body"></tbody>
+        </table>
+      </div>
+      <div class="table-footer">
+        <span id="table-info">—</span>
+        <span style="color:var(--muted)">Sorted by newest first</span>
+      </div>
+    </div>
+
+    <!-- Initial placeholder -->
+    <div id="placeholder" class="state-box">
+      <span class="icon">🔌</span>
+      <p>Enter your Supabase URL and Anon Key above, then click <strong>Load Data</strong>.</p>
+    </div>
+  </main>
+</div>
+
+<script>
+  let allRows = [];
+
+  const LEVEL_COLORS = {
+    'Fully prepared': 'pill-green',
+    'Moderately prepared': 'pill-orange',
+    'Not prepared': 'pill-red',
+  };
+
+  const MODULE_SHORT = t => t
+    .replace('Introduction to ', '')
+    .replace('Foreign Language (French)', 'French');
+
+  function top(arr) {
+    if (!arr.length) return ['—', 0];
+    const freq = {};
+    arr.forEach(v => { freq[v] = (freq[v]||0) + 1; });
+    const sorted = Object.entries(freq).sort((a,b)=>b[1]-a[1]);
+    return [sorted[0][0], sorted[0][1]];
+  }
+
+  function buildBars(containerId, arr, colorClass) {
+    const freq = {};
+    arr.forEach(v => { if(v) freq[v] = (freq[v]||0) + 1; });
+    const sorted = Object.entries(freq).sort((a,b)=>b[1]-a[1]);
+    const max = sorted[0]?.[1] || 1;
+    const el = document.getElementById(containerId);
+    el.innerHTML = sorted.map(([name, count], i) => `
+      <div class="bar-item">
+        <div class="bar-meta">
+          <span class="bar-name" title="${name}">${MODULE_SHORT(name)}${i===0?'<span class="winner-tag">Top</span>':''}</span>
+          <span class="bar-count">${count}</span>
+        </div>
+        <div class="bar-track">
+          <div class="bar-fill ${colorClass}" style="width:${Math.round(count/max*100)}%"></div>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function formatDate(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    return d.toLocaleDateString('en-GB', { day:'2-digit', month:'short', year:'numeric' })
+      + ' ' + d.toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit' });
+  }
+
+  function renderTable(rows) {
+    const tbody = document.getElementById('table-body');
+    if (!rows.length) {
+      tbody.innerHTML = `<tr><td colspan="7"><div class="state-box"><span class="icon">📭</span><p>No matching rows.</p></div></td></tr>`;
+      return;
+    }
+    tbody.innerHTML = rows.map(r => `
+      <tr>
+        <td class="uid-cell">${(r.user_id||'—').slice(0,12)}…</td>
+        <td><span class="pill pill-blue">${r.need||'—'}</span></td>
+        <td>${MODULE_SHORT(r.difficulty_module||'—')}</td>
+        <td>${MODULE_SHORT(r.weak_module||'—')}</td>
+        <td><span class="pill ${LEVEL_COLORS[r.level]||'pill-purple'}">${r.level||'—'}</span></td>
+        <td><span class="pill pill-purple">${r.study_method||'—'}</span></td>
+        <td class="time-cell">${formatDate(r.submitted_at)}</td>
+      </tr>
+    `).join('');
+    document.getElementById('table-info').textContent = `Showing ${rows.length} of ${allRows.length} responses`;
+  }
+
+  function filterTable() {
+    const q = document.getElementById('search').value.toLowerCase();
+    const filtered = q ? allRows.filter(r =>
+      JSON.stringify(r).toLowerCase().includes(q)
+    ) : allRows;
+    renderTable(filtered);
+  }
+
+  async function loadData() {
+    const url = document.getElementById('sb-url').value.trim().replace(/\/$/, '');
+    const key = document.getElementById('sb-key').value.trim();
+    const btn = document.getElementById('load-btn');
+    const errEl = document.getElementById('error-banner');
+
+    errEl.classList.remove('show');
+
+    if (!url || !key) {
+      errEl.textContent = '⚠ Please enter both Supabase URL and Anon Key.';
+      errEl.classList.add('show');
+      return;
+    }
+
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span>Loading…';
+
+    try {
+      const res = await fetch(
+        `${url}/rest/v1/poll_responses?select=*&order=submitted_at.desc`,
+        {
+          headers: {
+            'apikey': key,
+            'Authorization': `Bearer ${key}`,
+          }
+        }
+      );
+
+      if (!res.ok) {
+        const msg = await res.text();
+        throw new Error(`Supabase error ${res.status}: ${msg.slice(0,200)}`);
+      }
+
+      allRows = await res.json();
+      renderDashboard(allRows);
+    } catch(err) {
+      errEl.textContent = '❌ ' + err.message;
+      errEl.classList.add('show');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Refresh';
+    }
+  }
+
+  function renderDashboard(rows) {
+    const n = rows.length;
+    document.getElementById('placeholder').style.display = 'none';
+    document.getElementById('row-count').style.display = '';
+    document.getElementById('row-count').textContent = `${n} rows`;
+
+    // Stats
+    const [topNeed, topNeedCt]   = top(rows.map(r=>r.need));
+    const [topHard, topHardCt]   = top(rows.map(r=>r.difficulty_module));
+    const [topLvl,  topLvlCt]    = top(rows.map(r=>r.level));
+
+    document.getElementById('s-total').textContent     = n;
+    document.getElementById('s-need').textContent      = topNeed;
+    document.getElementById('s-need-pct').textContent  = `${topNeedCt} votes (${Math.round(topNeedCt/n*100)}%)`;
+    document.getElementById('s-hard').textContent      = MODULE_SHORT(topHard);
+    document.getElementById('s-hard-pct').textContent  = `${topHardCt} votes (${Math.round(topHardCt/n*100)}%)`;
+    document.getElementById('s-level').textContent     = topLvl;
+    document.getElementById('s-level-pct').textContent = `${topLvlCt} votes (${Math.round(topLvlCt/n*100)}%)`;
+
+    document.getElementById('stats-grid').style.display = '';
+    document.getElementById('charts-row').style.display = '';
+    document.getElementById('table-card').style.display = '';
+
+    buildBars('chart-need',   rows.map(r=>r.need),              '');
+    buildBars('chart-diff',   rows.map(r=>r.difficulty_module), 'orange');
+    buildBars('chart-weak',   rows.map(r=>r.weak_module),       'purple');
+    buildBars('chart-level',  rows.map(r=>r.level),             'green');
+    buildBars('chart-method', rows.map(r=>r.study_method),      '');
+
+    renderTable(rows);
+  }
+
+  // Restore from localStorage if saved
+  window.addEventListener('DOMContentLoaded', () => {
+    const saved = localStorage.getItem('sb_url');
+    const savedKey = localStorage.getItem('sb_key');
+    if (saved) document.getElementById('sb-url').value = saved;
+    if (savedKey) document.getElementById('sb-key').value = savedKey;
+  });
+
+  document.getElementById('sb-url').addEventListener('change', e => localStorage.setItem('sb_url', e.target.value));
+  document.getElementById('sb-key').addEventListener('change', e => localStorage.setItem('sb_key', e.target.value));
+</script>
+</body>
+</html>
